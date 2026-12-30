@@ -17,13 +17,14 @@
       --dn-bg: rgba(245, 158, 11, 0.18);
       --dn-fg: #fbbf24;
     }
-    * { box-sizing: border-box; }
-    body {
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
       margin: 0;
       padding: 16px;
       background: var(--bg);
       color: var(--text);
       font-family: "Malgun Gothic", system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
     }
     .topbar {
       display: flex;
@@ -62,6 +63,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
       margin-bottom: 10px;
       padding: 8px 12px;
       font-size: 12px;
@@ -69,6 +71,12 @@
       background: rgba(23, 31, 42, 0.7);
       border: 1px solid var(--line);
       border-radius: 8px;
+    }
+    .subbar > span:first-child {
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .board {
       background: var(--panel);
@@ -78,29 +86,29 @@
     }
     .row {
       display: grid;
-      grid-template-columns: 240px 36px 1fr 110px;
+      grid-template-columns: 240px 36px minmax(0, 1fr) 104px;
       align-items: center;
-      min-height: 54px;
+      min-height: 60px;
       border-bottom: 1px solid rgba(42, 57, 77, 0.65);
+      min-width: 0;
     }
     .row:last-child { border-bottom: none; }
     .bus-slot {
       display: flex;
-      align-items: center;
-      justify-content: flex-end;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: center;
       gap: 6px;
       padding: 6px 10px;
-      min-height: 54px;
+      min-height: 60px;
+      min-width: 0;
     }
-    .gap {
-      font-size: 11px;
-      font-weight: 700;
-      padding: 2px 6px;
-      border-radius: 5px;
-      white-space: nowrap;
+    .bus-unit {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
     }
-    .gap.up { background: var(--up-bg); color: var(--up-fg); }
-    .gap.dn { background: var(--dn-bg); color: var(--dn-fg); }
     .bus-card {
       display: flex;
       align-items: center;
@@ -113,12 +121,31 @@
       line-height: 1.25;
       white-space: nowrap;
     }
+    .gap-stack {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 3px;
+      min-width: 52px;
+    }
+    .gap {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      white-space: nowrap;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .gap.up { background: var(--up-bg); color: var(--up-fg); }
+    .gap.dn { background: var(--dn-bg); color: var(--dn-fg); }
     .axis-col {
       position: relative;
       display: flex;
       align-items: center;
       justify-content: center;
       height: 100%;
+      align-self: stretch;
     }
     .axis-col::before {
       content: "";
@@ -141,6 +168,15 @@
       padding: 8px 12px;
       font-size: 14px;
       font-weight: 600;
+      line-height: 1.35;
+      min-width: 0;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+      writing-mode: horizontal-tb;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
     }
     .station-id {
       padding: 8px 12px;
@@ -148,6 +184,29 @@
       color: var(--muted);
       text-align: right;
       font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    @media (max-width: 720px) {
+      html, body { padding: 8px; }
+      .topbar { padding: 10px; gap: 6px; }
+      .title { font-size: 15px; width: 100%; }
+      .spacer { display: none; }
+      .subbar { font-size: 11px; padding: 7px 10px; }
+      #mapStatus { display: none; }
+      .row {
+        grid-template-columns: 148px 22px minmax(0, 1fr);
+        min-height: 58px;
+      }
+      .station-id { display: none; }
+      .bus-slot { padding: 5px 6px; gap: 5px; min-height: 58px; }
+      .bus-unit { gap: 4px; }
+      .bus-card { padding: 3px 6px; gap: 4px; font-size: 10px; }
+      .gap-stack { min-width: 46px; gap: 2px; }
+      .gap { font-size: 9.5px; padding: 1px 4px; }
+      .station-name { padding: 6px 8px; font-size: 12.5px; line-height: 1.3; }
     }
   </style>
 </head>
@@ -343,18 +402,25 @@
           }
         }
 
-        const busHtml = hereBuses.map((b) => `
-          <div class="bus-card" title="${b.plateNo || b.vehId || ""}">
-            <span>🚌</span>
-            <div>${plateShort(b).replace(/\n/g, "<br>")}</div>
+        const gapStackHtml = (prevBadge || nextBadge)
+          ? `<div class="gap-stack">${prevBadge}${nextBadge}</div>`
+          : "";
+
+        const busHtml = hereBuses.map((b, bIdx) => `
+          <div class="bus-unit">
+            <div class="bus-card" title="${b.plateNo || b.vehId || ""}">
+              <span>🚌</span>
+              <div>${plateShort(b).replace(/\n/g, "<br>")}</div>
+            </div>
+            ${bIdx === 0 ? gapStackHtml : ""}
           </div>
         `).join("");
 
         return `
           <div class="row">
-            <div class="bus-slot">${prevBadge}${busHtml}${nextBadge}</div>
+            <div class="bus-slot">${busHtml}</div>
             <div class="axis-col"><span class="dot"></span></div>
-            <div class="station-name">${seq}. ${stName}</div>
+            <div class="station-name" title="${seq}. ${stName}">${seq}. ${stName}</div>
             <div class="station-id">${stId}</div>
           </div>
         `;

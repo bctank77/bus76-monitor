@@ -232,6 +232,29 @@
     const REFRESH_MS = 180000;
     const MIN_PER_SEQ = 2.0; // 서버 분 값이 없을 때 정류장 1개당 추정 분
 
+    // 현장 누적 기준표: [seq, 누적 분]
+    const ETA_TABLE = [
+      [1, 0],
+      [9, 10],     // 남양주제2청사
+      [12, 17],    // 도농역 (16~18분)
+      [14, 20.5],  // 부영7단지.도농초 (20~21분)
+      [15, 24.5],  // 행정복지센터.남양주시복지재단 (24~25분)
+      [20, 30.5],  // 힐스테이트.e편한세상 (30~31분)
+      [24, 34.5],  // 모두랑근린공원 (34~35분)
+      [28, 40.5],  // 한양수자인2차 (40~41분)
+      [30, 45.5],  // 국군구리병원 (45~46분)
+      [33, 51],    // 화랑대역2번출구 (50~52분)
+      [39, 59.5],  // 석계역1번출구 (59~60분)
+      [44, 69.5],  // 화랑대역1번출구 (69~70분)
+      [47, 75],    // 국군구리병원(하행)
+      [49, 80],    // 한양수자인2차(하행)
+      [57, 90],    // e편한세상.힐스테이트
+      [64, 103],   // 이마트다산점
+      [65, 105],   // 도농역(하행)
+      [74, 116],   // 수석토성입구
+      [75, 119.5]  // 구리수택차고지 (119~120분)
+    ];
+
     const EMBEDDED_SEQ_MAP = {
       "1": "수택고등학교정문",
       "2": "구리수택차고지맞은편",
@@ -330,14 +353,29 @@
       return st?.stationName || `정류장 ${seqKey || "?"}`;
     }
 
-    function pickMin(bus, keys, fallbackSeqGap) {
+    function etaAtSeq(seq) {
+      if (seq <= ETA_TABLE[0][0]) return ETA_TABLE[0][1];
+      for (let i = 1; i < ETA_TABLE.length; i++) {
+        const [s0, t0] = ETA_TABLE[i - 1];
+        const [s1, t1] = ETA_TABLE[i];
+        if (seq <= s1) {
+          return t0 + ((seq - s0) / Math.max(1, s1 - s0)) * (t1 - t0);
+        }
+      }
+      const [lastS, lastT] = ETA_TABLE[ETA_TABLE.length - 1];
+      return lastT + (seq - lastS) * MIN_PER_SEQ;
+    }
+
+    function estimateGapMin(seqA, seqB) {
+      return Math.max(0, Math.round(Math.abs(etaAtSeq(seqB) - etaAtSeq(seqA))));
+    }
+
+    function pickMin(bus, keys, fallbackMin) {
       for (const k of keys) {
         const v = Number(bus?.[k]);
         if (Number.isFinite(v) && v >= 0) return Math.round(v);
       }
-      if (typeof fallbackSeqGap === "number" && fallbackSeqGap >= 0) {
-        return Math.round(fallbackSeqGap * MIN_PER_SEQ);
-      }
+      if (typeof fallbackMin === "number" && fallbackMin >= 0) return fallbackMin;
       return null;
     }
 
@@ -384,18 +422,22 @@
           const leadBus = hereBuses[0];
           const pos = busIndices.indexOf(idx);
 
-          const prevGapSeq = pos > 0
-            ? Math.max(0, seqOf(stations[busIndices[pos]]) - seqOf(stations[busIndices[pos - 1]]))
-            : null;
-          const nextGapSeq = (pos >= 0 && pos < busIndices.length - 1)
-            ? Math.max(0, seqOf(stations[busIndices[pos + 1]]) - seqOf(stations[busIndices[pos]]))
+          const prevSeq = pos > 0 ? seqOf(stations[busIndices[pos - 1]]) : null;
+          const nextSeq = (pos >= 0 && pos < busIndices.length - 1)
+            ? seqOf(stations[busIndices[pos + 1]])
             : null;
 
-          const prevMin = pickMin(leadBus, ["prevGapMin", "gapPrevMin", "prevMin", "gapMin", "intervalMin"], prevGapSeq);
-          const nextMin = pickMin(leadBus, ["nextGapMin", "gapNextMin", "nextMin", "gapMin", "intervalMin"], nextGapSeq);
+          const prevGapSeq = prevSeq !== null ? Math.max(0, seq - prevSeq) : null;
+          const nextGapSeq = nextSeq !== null ? Math.max(0, nextSeq - seq) : null;
+
+          const prevFallbackMin = prevSeq !== null ? estimateGapMin(prevSeq, seq) : null;
+          const nextFallbackMin = nextSeq !== null ? estimateGapMin(seq, nextSeq) : null;
+
+          const prevMin = pickMin(leadBus, ["prevGapMin", "gapPrevMin", "prevMin", "gapMin", "intervalMin"], prevFallbackMin);
+          const nextMin = pickMin(leadBus, ["nextGapMin", "gapNextMin", "nextMin", "gapMin", "intervalMin"], nextFallbackMin);
 
           if (prevGapSeq !== null && prevMin !== null) {
-            prevBadge = `<span class="gap up">▲${prevGapSeq}정·${prevMin}분</span>`; 
+            prevBadge = `<span class="gap up">▲${prevGapSeq}정·${prevMin}분</span>`;
           }
           if (nextGapSeq !== null && nextMin !== null) {
             nextBadge = `<span class="gap dn">▼${nextGapSeq}정·${nextMin}분</span>`;

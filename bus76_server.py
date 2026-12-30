@@ -14,7 +14,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CACHE_FILE = os.path.join(BASE_DIR, "stations_76_cache.json")
 HTML_FILE = os.path.join(BASE_DIR, "index.html")
 
-_CACHE_TTL = 20
+_CACHE_TTL = 180
 _PAYLOAD_CACHE = {"ts": 0.0, "data": None}
 
 def parse_response(raw, tag):

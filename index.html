@@ -2,179 +2,132 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>76번 버스 실시간 배차간격 모니터</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>76번 버스 실시간 배차간격 모니터 (실데이터)</title>
   <style>
     :root {
-      --bg: #0b0f17;
-      --panel: #121826;
-      --card: #172033;
-      --line: #2a3b5c;
-      --text: #e6edf7;
-      --muted: #93a4be;
-      --accent: #3b82f6;
-      --up: #10b981;
-      --down: #f59e0b;
-      --badge-bg: #1e293b;
+      --bg: #0f141b;
+      --panel: #171f2a;
+      --line: #2a394d;
+      --axis: #3b82f6;
+      --text: #e6edf3;
+      --muted: #94a3b8;
+      --up-bg: rgba(16, 185, 129, 0.18);
+      --up-fg: #34d399;
+      --dn-bg: rgba(245, 158, 11, 0.18);
+      --dn-fg: #fbbf24;
     }
-
     * { box-sizing: border-box; }
-
-    html, body {
+    body {
       margin: 0;
-      padding: 0;
+      padding: 16px;
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "Noto Sans KR", sans-serif;
-      overflow-x: hidden;
+      font-family: "Malgun Gothic", system-ui, -apple-system, sans-serif;
     }
-
-    .wrap {
-      max-width: 960px;
-      margin: 0 auto;
-      padding: 12px;
-    }
-
-    .header {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 14px;
-      margin-bottom: 10px;
-    }
-
-    .tag {
-      display: inline-block;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 6px;
-      background: #1d4ed8;
-      color: #fff;
-      margin-bottom: 8px;
-    }
-
-    .title {
-      margin: 0 0 8px;
-      font-size: 18px;
-      font-weight: 700;
-      line-height: 1.3;
-    }
-
-    .meta-row {
+    .topbar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .btn {
-      margin-left: auto;
-      background: var(--badge-bg);
-      color: var(--text);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .btn:active { transform: scale(0.98); }
-
-    .subbar {
+      gap: 10px;
+      margin-bottom: 12px;
+      padding: 12px 14px;
       background: var(--panel);
       border: 1px solid var(--line);
       border-radius: 10px;
+    }
+    .badge {
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #1d4ed8;
+      color: #fff;
+    }
+    .title { font-size: 18px; font-weight: 700; }
+    .meta { font-size: 12px; color: var(--muted); }
+    .spacer { flex: 1; }
+    button {
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+      background: #223042;
+      color: var(--text);
+      cursor: pointer;
+      font-size: 12px;
+    }
+    button:hover { background: #2c3f57; }
+    .tabbar, .tabs, #tabBar { display: none !important; }
+    .subbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
       padding: 8px 12px;
       font-size: 12px;
       color: var(--muted);
-      margin-bottom: 10px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      background: rgba(23, 31, 42, 0.7);
+      border: 1px solid var(--line);
+      border-radius: 8px;
     }
-
     .board {
       background: var(--panel);
       border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 8px;
+      border-radius: 10px;
+      overflow: hidden;
     }
-
     .row {
       display: grid;
-      grid-template-columns: 112px 24px minmax(0, 1fr) 54px;
+      grid-template-columns: 240px 36px 1fr 110px;
       align-items: center;
-      gap: 8px;
-      padding: 10px 6px;
-      border-bottom: 1px solid rgba(42, 59, 92, 0.55);
-      min-width: 0;
+      min-height: 54px;
+      border-bottom: 1px solid rgba(42, 57, 77, 0.65);
     }
-
     .row:last-child { border-bottom: none; }
-
-    .bus-col {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      min-width: 0;
-    }
-
-    .bus-chip {
+    .bus-slot {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 4px;
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 4px 6px;
-      font-size: 11px;
-      line-height: 1.2;
+      justify-content: flex-end;
+      gap: 6px;
+      padding: 6px 10px;
+      min-height: 54px;
     }
-
-    .bus-plate {
-      font-weight: 700;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
     .gap {
+      font-size: 11px;
       font-weight: 700;
-      font-size: 10px;
-      padding: 1px 4px;
-      border-radius: 4px;
+      padding: 2px 6px;
+      border-radius: 5px;
       white-space: nowrap;
-      flex-shrink: 0;
     }
-
-    .gap-up { background: rgba(16, 185, 129, 0.18); color: #34d399; }
-    .gap-down { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
-    .gap-flat { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
-
-    .axis {
+    .gap.up { background: var(--up-bg); color: var(--up-fg); }
+    .gap.dn { background: var(--dn-bg); color: var(--dn-fg); }
+    .bus-card {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      background: #0f172a;
+      border: 1px solid #475569;
+      font-size: 11px;
+      line-height: 1.25;
+      white-space: nowrap;
+    }
+    .axis-col {
       position: relative;
-      height: 100%;
-      min-height: 36px;
       display: flex;
       align-items: center;
       justify-content: center;
+      height: 100%;
     }
-
-    .axis::before {
+    .axis-col::before {
       content: "";
       position: absolute;
-      top: -10px;
-      bottom: -10px;
-      width: 2px;
-      background: var(--accent);
-      opacity: 0.75;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: var(--axis);
     }
-
     .dot {
       position: relative;
       z-index: 1;
@@ -182,193 +135,254 @@
       height: 10px;
       border-radius: 50%;
       background: var(--bg);
-      border: 2px solid #60a5fa;
+      border: 2px solid var(--axis);
     }
-
-    .dot.has-bus {
-      background: #60a5fa;
-      border-color: #fff;
-    }
-
     .station-name {
-      font-size: 13px;
+      padding: 8px 12px;
+      font-size: 14px;
       font-weight: 600;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      min-width: 0;
     }
-
-    .station-seq {
-      color: var(--muted);
-      margin-right: 4px;
-      font-variant-numeric: tabular-nums;
-    }
-
     .station-id {
-      font-size: 11px;
+      padding: 8px 12px;
+      font-size: 12px;
       color: var(--muted);
       text-align: right;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
       font-variant-numeric: tabular-nums;
-    }
-
-    .empty {
-      padding: 28px 12px;
-      text-align: center;
-      color: var(--muted);
-      font-size: 13px;
-    }
-
-    @media (max-width: 600px) {
-      .wrap { padding: 8px; }
-      .header { padding: 12px; }
-      .title { font-size: 16px; }
-      .row {
-        grid-template-columns: 94px 20px minmax(0, 1fr);
-        gap: 6px;
-        padding: 9px 4px;
-      }
-      .station-id { display: none; }
-      .station-name { font-size: 12.5px; }
-      .bus-chip { padding: 3px 5px; font-size: 10.5px; }
     }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="header">
-      <span class="tag">일반</span>
-      <h1 class="title">76번 버스 실시간 배차간격 모니터 (실데이터)</h1>
-      <div class="meta-row">
-        <span id="updated">불러오는 중...</span>
-        <span id="counts">운행 0대 · 0정류장</span>
-        <button id="refreshBtn" class="btn" type="button">즉시 조회</button>
-      </div>
-    </div>
-
-    <div id="subbar" class="subbar">GBIS 노선 222000181 · 모바일 가로 정렬 적용</div>
-
-    <div class="board">
-      <div id="list"></div>
-    </div>
+  <div class="topbar">
+    <span class="badge">일반</span>
+    <span class="title">76번 버스 실시간 배차간격 모니터 (실데이터)</span>
+    <span class="meta" id="updatedAt">대기 중...</span>
+    <span class="spacer"></span>
+    <span class="meta" id="counts"></span>
+    <button type="button" id="btnRefresh">즉시 조회</button>
   </div>
 
-  <script>
-    const listEl = document.getElementById("list");
-    const updatedEl = document.getElementById("updated");
-    const countsEl = document.getElementById("counts");
-    const subbarEl = document.getElementById("subbar");
-    const refreshBtn = document.getElementById("refreshBtn");
+  <div class="subbar">
+    <span>GBIS 노선 222000181 · 통합 단일축 (배차간격 분 표시)</span>
+    <span id="mapStatus">내장 seq 맵 사용</span>
+  </div>
 
-    function esc(s) {
-      return String(s ?? "").replace(/[&<>"']/g, m => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-      }[m]));
+  <div class="board" id="board"></div>
+
+  <script>
+    const API_URL = "/api/bus76";
+    const REFRESH_MS = 60000;
+    const MIN_PER_SEQ = 2.0; // 서버 분 값이 없을 때 정류장 1개당 추정 분
+
+    const EMBEDDED_SEQ_MAP = {
+      "1": "수택고등학교정문",
+      "2": "구리수택차고지맞은편",
+      "3": "토평교(미정차)",
+      "4": "금강펜테리움2차.근린공원",
+      "5": "금강펜테리움1차",
+      "6": "신안인스빌2차",
+      "7": "남양주체육문화센터.에일린의뜰",
+      "8": "이패야구장.센트럴",
+      "9": "남양주제2청사.남양주남부경찰서",
+      "10": "남양주남부경찰서.남양주제2청사",
+      "11": "다산2동주민센터.양정초.한",
+      "12": "도농역.동화중고교.다산플루",
+      "13": "플루리움1단지.이마트다산점",
+      "14": "부영7단지.도농초.플루리움2단지",
+      "15": "행정복지센터.남양주시복지재단",
+      "16": "다산e편한세상더퍼스트.현대프리",
+      "17": "자연앤e편한세상3차",
+      "18": "자연앤e편한세상3차정문",
+      "19": "힐스테이트정문.e편한세상.다산유",
+      "20": "힐스테이트.e편한세상",
+      "21": "다산아이파크.롯데캐슬",
+      "22": "다산반도유보라.롯데캐슬",
+      "23": "다산자이폴라리스.다산자이",
+      "24": "모두랑근린공원.다산진건데시앙",
+      "25": "다산하늘초.한양수자인1차후문",
+      "26": "한양수자인1차입구",
+      "27": "유승한내들골든뷰.다산메트로3단지",
+      "28": "한양수자인2차",
+      "29": "아름마을(미정차)",
+      "30": "국군구리병원",
+      "31": "신내IC(미정차)",
+      "32": "묵동IC교차로(미정차)",
+      "33": "화랑대역2번출구",
+      "34": "경춘선숲길.토끼굴앞",
+      "35": "서울생활사박물관.농협앞",
+      "36": "태릉입구역1번출구",
+      "37": "월릉교앞.한진한화그랑빌아파트",
+      "38": "석계역2번출구",
+      "39": "석계역1번출구A",
+      "40": "석계역4번출구",
+      "41": "태릉입구역8번출구",
+      "42": "태릉입구역7번출구.서울생활사박",
+      "43": "주유소앞다운복지관",
+      "44": "화랑대역1번출구",
+      "45": "묵동IC교차로(미정차)",
+      "46": "신내IC(미정차)",
+      "47": "국군구리병원",
+      "48": "아름마을(미정차)",
+      "49": "한양수자인2차",
+      "50": "다산메트로3단지.유승한내들골든뷰",
+      "51": "한양수자인1차입구",
+      "52": "다산진건데시앙.경기행복주택",
+      "53": "다산진건데시앙",
+      "54": "다산자이.다산자이폴라리스",
+      "55": "다산롯데캐슬.반도유보라",
+      "56": "다산롯데캐슬.아이파크",
+      "57": "e편한세상.힐스테이트",
+      "58": "e편한세상.힐스테이트정문.다산유",
+      "59": "e편한세상다산정문",
+      "60": "e편한세상자이",
+      "61": "현대프리미엄아울렛.다산e편한세",
+      "62": "행정복지센터.남양주시복지재단",
+      "63": "부영7단지.도농초등하교",
+      "64": "이마트다산점.부영프라자",
+      "65": "도농역.동화중고교.다산플루",
+      "66": "다산2동주민센터.양정초.한",
+      "67": "남양주남부경찰서.남양주제2청사",
+      "68": "남양주제2청사.남양주남부경찰서",
+      "69": "센트럴.한화아파트",
+      "70": "남양주체육문화센터.에일린의뜰",
+      "71": "신안인스빌2차",
+      "72": "금강펜테리움1차",
+      "73": "금강펜테리움2차.반도유보라.신안",
+      "74": "수석토성입구",
+      "75": "구리수택차고지"
+    };
+
+    let seqMap = { ...EMBEDDED_SEQ_MAP };
+
+    function seqOf(item) {
+      const n = Number(item?.stationSeq ?? item?.seq ?? 0);
+      return Number.isFinite(n) ? n : 0;
     }
 
-    function shortPlate(plate) {
-      const s = String(plate || "").trim();
-      if (!s) return "차량";
-      const parts = s.split(/\s+/);
-      return parts.length >= 2 ? parts[parts.length - 1] : s;
+    function plateShort(b) {
+      const raw = String(b?.plateNo || b?.vehId || "").replace(/^경기\s*/, "").trim();
+      const m = raw.match(/^([가-힣0-9]+)\s*(\d{4})$/);
+      if (m) return `경기\n${m[1]}\n${m[2]}`;
+      return raw || "차량";
+    }
+
+    function resolveStationName(st) {
+      const seqKey = String(st?.stationSeq ?? st?.seq ?? "").trim();
+      if (seqKey && seqMap[seqKey]) return seqMap[seqKey];
+      return st?.stationName || `정류장 ${seqKey || "?"}`;
+    }
+
+    function pickMin(bus, keys, fallbackSeqGap) {
+      for (const k of keys) {
+        const v = Number(bus?.[k]);
+        if (Number.isFinite(v) && v >= 0) return Math.round(v);
+      }
+      if (typeof fallbackSeqGap === "number" && fallbackSeqGap >= 0) {
+        return Math.round(fallbackSeqGap * MIN_PER_SEQ);
+      }
+      return null;
+    }
+
+    async function loadExternalSeqMap() {
+      try {
+        const res = await fetch(`./stations_76_seq_map.json?_=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const ext = await res.json();
+        if (ext && typeof ext === "object") {
+          seqMap = { ...EMBEDDED_SEQ_MAP, ...ext };
+          document.getElementById("mapStatus").textContent = "외부 seq 맵 병합됨";
+        }
+      } catch (_) {}
     }
 
     function render(data) {
-      const stations = (data?.stations?.all) || [];
-      const buses = (data?.buses?.all) || [];
+      const stList = (data?.stations?.all?.length ? data.stations.all : data?.stations?.up) || [];
+      const busList = (data?.buses?.all?.length ? data.buses.all : data?.buses?.up) || [];
 
-      const now = new Date();
-      updatedEl.textContent = `실데이터 반영 (${now.toLocaleTimeString("ko-KR")})`;
-      countsEl.textContent = `운행 ${buses.length}대 · ${stations.length}정류장`;
-
-      const stErr = data?.api_debug?.station?.error || data?.api_debug?.station?.resultMsg || "";
-      const locErr = data?.api_debug?.location?.error || data?.api_debug?.location?.resultMsg || "";
-      if (stErr || locErr) {
-        subbarEl.textContent = `노선 222000181 · 참고: ${[stErr, locErr].filter(Boolean).join(" / ")}`;
-      } else {
-        subbarEl.textContent = `GBIS 노선 ${data?.routeId || "222000181"} · 정류장 한 줄 표시`;
-      }
-
-      const bySeq = new Map();
-      for (const b of buses) {
-        const seq = Number(b.stationSeq || 0);
-        if (!bySeq.has(seq)) bySeq.set(seq, []);
-        bySeq.get(seq).push(b);
-      }
-
-      const seqs = stations.map(s => Number(s.stationSeq || 0));
-      const busItems = buses.map((b, i) => {
-        const seq = Number(b.stationSeq || 0);
-        const prevSeq = i > 0 ? Number(buses[i - 1].stationSeq || 0) : seq;
-        const diff = seq - prevSeq;
-        let cls = "gap-flat", label = "-";
-        if (i > 0) {
-          if (diff >= 5) { cls = "gap-down"; label = `▼${diff}`; }
-          else if (diff <= 2) { cls = "gap-up"; label = `▲${Math.max(1, diff)}`; }
-          else { cls = "gap-flat"; label = `${diff}`; }
-        }
-        return { ...b, seq, cls, label };
-      });
+      const stations = [...stList].sort((a, b) => seqOf(a) - seqOf(b));
+      const buses = [...busList].sort((a, b) => seqOf(a) - seqOf(b));
 
       const busBySeq = new Map();
-      for (const item of busItems) {
-        if (!busBySeq.has(item.seq)) busBySeq.set(item.seq, []);
-        busBySeq.get(item.seq).push(item);
+      for (const b of buses) {
+        const s = seqOf(b);
+        if (!busBySeq.has(s)) busBySeq.set(s, []);
+        busBySeq.get(s).push(b);
       }
 
-      if (!stations.length) {
-        listEl.innerHTML = `<div class="empty">정류장 데이터가 없습니다. 잠시 후 다시 조회해 주세요.</div>`;
-        return;
-      }
+      const busIndices = stations
+        .map((st, idx) => (busBySeq.has(seqOf(st)) ? idx : -1))
+        .filter((i) => i >= 0);
 
-      const rowsHtml = stations.map((st, idx) => {
-        const seq = Number(st.stationSeq || idx + 1);
-        const name = st.stationName || `정류장 ${seq}`;
-        const stId = st.stationId || "";
+      const board = document.getElementById("board");
+      board.innerHTML = stations.map((st, idx) => {
+        const seq = seqOf(st);
+        const stId = st.stationId ?? "";
+        const stName = resolveStationName(st);
         const hereBuses = busBySeq.get(seq) || [];
 
-        const busesHtml = hereBuses.map(b => `
-          <div class="bus-chip" title="${esc(b.plateNo || "")}">
-            <span class="bus-plate">${esc(shortPlate(b.plateNo))}</span>
-            <span class="gap ${b.cls}">${esc(b.label)}</span>
+        let prevBadge = "";
+        let nextBadge = "";
+        if (hereBuses.length) {
+          const leadBus = hereBuses[0];
+          const pos = busIndices.indexOf(idx);
+
+          const prevGapSeq = pos > 0
+            ? Math.max(0, seqOf(stations[busIndices[pos]]) - seqOf(stations[busIndices[pos - 1]]))
+            : null;
+          const nextGapSeq = (pos >= 0 && pos < busIndices.length - 1)
+            ? Math.max(0, seqOf(stations[busIndices[pos + 1]]) - seqOf(stations[busIndices[pos]]))
+            : null;
+
+          const prevMin = pickMin(leadBus, ["prevGapMin", "gapPrevMin", "prevMin", "gapMin", "intervalMin"], prevGapSeq);
+          const nextMin = pickMin(leadBus, ["nextGapMin", "gapNextMin", "nextMin", "gapMin", "intervalMin"], nextGapSeq);
+
+          if (prevGapSeq !== null && prevMin !== null) {
+            prevBadge = `<span class="gap up">▲${prevMin}분</span>`;
+          }
+          if (nextGapSeq !== null && nextMin !== null) {
+            nextBadge = `<span class="gap dn">▼${nextMin}분</span>`;
+          }
+        }
+
+        const busHtml = hereBuses.map((b) => `
+          <div class="bus-card" title="${b.plateNo || b.vehId || ""}">
+            <span>🚌</span>
+            <div>${plateShort(b).replace(/\n/g, "<br>")}</div>
           </div>
         `).join("");
 
         return `
           <div class="row">
-            <div class="bus-col">${busesHtml}</div>
-            <div class="axis"><span class="dot ${hereBuses.length ? "has-bus" : ""}"></span></div>
-            <div class="station-name" title="${esc(seq + ". " + name)}">
-              <span class="station-seq">${seq}.</span>${esc(name)}
-            </div>
-            <div class="station-id">${esc(stId)}</div>
+            <div class="bus-slot">${prevBadge}${busHtml}${nextBadge}</div>
+            <div class="axis-col"><span class="dot"></span></div>
+            <div class="station-name">${seq}. ${stName}</div>
+            <div class="station-id">${stId}</div>
           </div>
         `;
       }).join("");
 
-      listEl.innerHTML = rowsHtml;
+      const now = new Date().toLocaleTimeString("ko-KR", { hour12: true });
+      document.getElementById("updatedAt").textContent = `실데이터 반영 (${now})`;
+      document.getElementById("counts").textContent = `운행 ${buses.length}대 · ${stations.length}정류장`;
     }
 
     async function loadData() {
-      refreshBtn.disabled = true;
       try {
-        const res = await fetch("/api/bus76", { cache: "no-store" });
+        const res = await fetch(`${API_URL}?_=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         render(data);
-      } catch (e) {
-        updatedEl.textContent = "조회 실패";
-        listEl.innerHTML = `<div class="empty">데이터를 불러오지 못했습니다: ${esc(e.message)}</div>`;
-      } finally {
-        refreshBtn.disabled = false;
+      } catch (err) {
+        document.getElementById("updatedAt").textContent = `조회 실패 (${err.message})`;
       }
     }
 
-    refreshBtn.addEventListener("click", loadData);
-    loadData();
-    setInterval(loadData, 20000);
+    document.getElementById("btnRefresh").addEventListener("click", loadData);
+
+    (async function init() {
+      await loadExternalSeqMap();
+      await loadData();
+      setInterval(loadData, REFRESH_MS);
+    })();
   </script>
 </body>
 </html>

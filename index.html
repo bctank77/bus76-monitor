@@ -395,10 +395,10 @@
           const nextMin = pickMin(leadBus, ["nextGapMin", "gapNextMin", "nextMin", "gapMin", "intervalMin"], nextGapSeq);
 
           if (prevGapSeq !== null && prevMin !== null) {
-            prevBadge = `<span class="gap up">▲${prevMin}분</span>`;
+            prevBadge = `<span class="gap up">▲${prevGapSeq}정·${prevMin}분</span>`; 
           }
           if (nextGapSeq !== null && nextMin !== null) {
-            nextBadge = `<span class="gap dn">▼${nextMin}분</span>`;
+            nextBadge = `<span class="gap dn">▼${nextGapSeq}정·${nextMin}분</span>`;
           }
         }
 

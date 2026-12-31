@@ -405,15 +405,36 @@
       return bestIdx;
     }
 
-    // 최상단(seq 가장 작은 차) 출발시각을 역추산해 anchorIdx를 잡고,
-    // 아래로 내려가며(i = 1, 2, ...) 순번 카운팅을 하나씩 더해 간격을 연결
+    // 앞선 차량(buses[last], seq 가장 큼)을 기준으로 역산하고,
+    // 뒤차(i 내려갈 때)는 실제 ETA 누적 차이에 비례해 슬롯을 1칸 이상 역순으로 배정
     function buildTopDownSchedules(buses, now) {
       const allDeps = buildSortedDeps();
       const map = new Map();
       if (!allDeps.length || !buses.length) return map;
 
-      const baseIdx = nearestAnchorIdx(seqOf(buses[0]), now, allDeps);
-      const anchors = buses.map((_, i) => Math.min(allDeps.length - 1, baseIdx + i));
+      const lastIdx = buses.length - 1;
+      const anchors = new Array(buses.length);
+      anchors[lastIdx] = nearestAnchorIdx(seqOf(buses[lastIdx]), now, allDeps);
+
+      for (let i = lastIdx - 1; i >= 0; i--) {
+        const seqAhead = seqOf(buses[i + 1]);
+        const seqHere = seqOf(buses[i]);
+        const etaDiff = Math.max(0, etaAtSeq(seqAhead) - etaAtSeq(seqHere));
+
+        // 앞차 anchor에서 뒤로 내려가며 etaDiff에 가장 가까운 슬롯을 찾되 최소 1칸은 뒤로
+        let candidate = Math.max(0, anchors[i + 1] - 1);
+        let bestScore = Infinity;
+        for (let k = anchors[i + 1] - 1; k >= 0; k--) {
+          const slotGap = Math.max(0, allDeps[anchors[i + 1]] - allDeps[k]);
+          const score = Math.abs(slotGap - etaDiff);
+          if (score < bestScore) {
+            bestScore = score;
+            candidate = k;
+          }
+          if (slotGap > etaDiff + 30) break;
+        }
+        anchors[i] = candidate;
+      }
 
       for (let i = 0; i < buses.length; i++) {
         const idx = anchors[i];
@@ -458,7 +479,11 @@
       const busList = (data?.buses?.all?.length ? data.buses.all : data?.buses?.up) || [];
 
       const stations = [...stList].sort((a, b) => seqOf(a) - seqOf(b));
-      const buses = [...busList].sort((a, b) => seqOf(a) - seqOf(b));
+      const buses = [...busList].sort((a, b) => {
+        const d = seqOf(a) - seqOf(b);
+        if (d !== 0) return d;
+        return String(a?.plateNo ?? a?.vehId ?? "").localeCompare(String(b?.plateNo ?? b?.vehId ?? ""), "ko");
+      });
       const schedByBus = buildTopDownSchedules(buses, nowObj);
 
       const busBySeq = new Map();

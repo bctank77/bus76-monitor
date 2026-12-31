@@ -408,45 +408,60 @@
       return allDeps;
     }
 
-    function inferScheduleAnchor(seq, now = new Date(), minIdx = 0) {
-      const allDeps = buildSortedDeps();
-      if (!allDeps.length) return null;
-
+    function nearestAnchorIdx(seq, now, allDeps) {
       const nowMin = now.getHours() * 60 + now.getMinutes();
       const estDepMin = (nowMin - etaAtSeq(seq) + 1440) % 1440;
-
-      // 인접 차량이 같은 슬롯에 겹쳐 붙지 않도록 직전 차량 이후 구간을 우선 탐색
-      let anchorIdx = -1;
+      let bestIdx = 0;
       let bestDiff = Infinity;
-      for (let i = Math.max(0, minIdx); i < allDeps.length; i++) {
+      for (let i = 0; i < allDeps.length; i++) {
         const diff = circularDiffMin(allDeps[i], estDepMin);
         if (diff < bestDiff) {
           bestDiff = diff;
-          anchorIdx = i;
+          bestIdx = i;
+        }
+      }
+      return bestIdx;
+    }
+
+    // seq 오름차순(화면 위→아래) 정렬 기준:
+    // 앞선 차(i+1, seq 더 큼)가 anchorIdx라면, 바로 뒤 차(i, seq 더 작음)는 anchorIdx - 1 슬롯으로 연결해
+    // 앞차의 뒷차간격(▲) == 뒤차의 앞차간격(▼) 체인을 유지
+    function buildChainedSchedules(buses, now) {
+      const allDeps = buildSortedDeps();
+      const map = new WeakMap();
+      if (!allDeps.length || !buses.length) return map;
+
+      const anchors = new Array(buses.length);
+      const leadIdx = buses.length - 1;
+      anchors[leadIdx] = nearestAnchorIdx(seqOf(buses[leadIdx]), now, allDeps);
+
+      for (let i = leadIdx - 1; i >= 0; i--) {
+        const rawIdx = nearestAnchorIdx(seqOf(buses[i]), now, allDeps);
+        const prevAnchor = anchors[i + 1];
+        // 출발 순서는 뒤차(i)가 앞차(i+1)보다 늦거나 같으므로 anchor는 prevAnchor 이하로 제한
+        const clamped = Math.min(rawIdx, prevAnchor);
+        // 같은 슬롯에 겹치지 않도록 한 칸 뒤로 보정(단, 너무 멀리 벗어난 역추산이면 clamped 유지)
+        if (clamped === prevAnchor && prevAnchor > 0) {
+          const diffSame = circularDiffMin(allDeps[prevAnchor], (now.getHours() * 60 + now.getMinutes() - etaAtSeq(seqOf(buses[i])) + 1440) % 1440);
+          const diffPrev = circularDiffMin(allDeps[prevAnchor - 1], (now.getHours() * 60 + now.getMinutes() - etaAtSeq(seqOf(buses[i])) + 1440) % 1440);
+          anchors[i] = diffPrev <= diffSame + 12 ? prevAnchor - 1 : prevAnchor;
+        } else {
+          anchors[i] = clamped;
         }
       }
 
-      // 뒤쪽 슬롯이 없거나 오차가 너무 크면 전체에서 재탐색하되 직전 앵커와 같으면 다음 칸으로 밀기
-      if (anchorIdx < 0 || bestDiff > 25) {
-        let fallbackIdx = 0;
-        let fallbackDiff = Infinity;
-        for (let i = 0; i < allDeps.length; i++) {
-          const diff = circularDiffMin(allDeps[i], estDepMin);
-          if (diff < fallbackDiff) {
-            fallbackDiff = diff;
-            fallbackIdx = i;
-          }
-        }
-        anchorIdx = fallbackIdx;
-      }
+      for (let i = 0; i < buses.length; i++) {
+        const idx = anchors[i];
+        const trailGap = (i < buses.length - 1)
+          ? Math.max(0, allDeps[anchors[i + 1]] - allDeps[idx])
+          : (idx < allDeps.length - 1 ? Math.max(0, allDeps[idx + 1] - allDeps[idx]) : null);
+        const leadGap = (i > 0)
+          ? Math.max(0, allDeps[idx] - allDeps[anchors[i - 1]])
+          : (idx > 0 ? Math.max(0, allDeps[idx] - allDeps[idx - 1]) : null);
 
-      if (minIdx > 0 && anchorIdx <= minIdx && anchorIdx + 1 < allDeps.length) {
-        anchorIdx += 1;
+        map.set(buses[i], { anchorIdx: idx, trailGap, leadGap });
       }
-
-      const leadGap = anchorIdx > 0 ? Math.max(0, allDeps[anchorIdx] - allDeps[anchorIdx - 1]) : null;
-      const trailGap = anchorIdx < allDeps.length - 1 ? Math.max(0, allDeps[anchorIdx + 1] - allDeps[anchorIdx]) : null;
-      return { anchorIdx, leadGap, trailGap };
+      return map;
     }
 
     function pickMin(bus, keys, fallbackMin) {
@@ -460,147 +475,4 @@
 
     async function loadExternalSeqMap() {
       try {
-        const res = await fetch(`./stations_76_seq_map.json?_=${Date.now()}`, { cache: "no-store" });
-        if (!res.ok) return;
-        const ext = await res.json();
-        if (ext && typeof ext === "object") {
-          seqMap = { ...EMBEDDED_SEQ_MAP, ...ext };
-          document.getElementById("mapStatus").textContent = "외부 seq 맵 병합됨";
-        }
-      } catch (_) {}
-    }
-
-    function render(data) {
-      lastData = data;
-      const nowObj = new Date();
-      const stList = (data?.stations?.all?.length ? data.stations.all : data?.stations?.up) || [];
-      const busList = (data?.buses?.all?.length ? data.buses.all : data?.buses?.up) || [];
-
-      const stations = [...stList].sort((a, b) => seqOf(a) - seqOf(b));
-      const buses = [...busList].sort((a, b) => seqOf(a) - seqOf(b));
-
-      // seq가 큰 앞선 차량부터 출발 슬롯을 순차 배정해 인접 차량 간 겹침을 완화
-      const schedByBus = new WeakMap();
-      let cursorIdx = 0;
-      for (let i = buses.length - 1; i >= 0; i--) {
-        const b = buses[i];
-        const s = seqOf(b);
-        const sch = inferScheduleAnchor(s, nowObj, cursorIdx);
-        schedByBus.set(b, sch);
-        if (sch && typeof sch.anchorIdx === "number") {
-          cursorIdx = Math.min(sch.anchorIdx + 1, Math.max(0, buildSortedDeps().length - 1));
-        }
-      }
-
-      const busBySeq = new Map();
-      for (const b of buses) {
-        const s = seqOf(b);
-        if (!busBySeq.has(s)) busBySeq.set(s, []);
-        busBySeq.get(s).push(b);
-      }
-
-      const busIndices = stations
-        .map((st, idx) => (busBySeq.has(seqOf(st)) ? idx : -1))
-        .filter((i) => i >= 0);
-
-      const board = document.getElementById("board");
-      board.innerHTML = stations.map((st, idx) => {
-        const seq = seqOf(st);
-        const stId = st.stationId ?? "";
-        const stName = resolveStationName(st);
-        const hereBuses = busBySeq.get(seq) || [];
-
-        let prevBadge = "";
-        let nextBadge = "";
-        if (hereBuses.length) {
-          const leadBus = hereBuses[0];
-          const pos = busIndices.indexOf(idx);
-
-          const prevSeq = pos > 0 ? seqOf(stations[busIndices[pos - 1]]) : null;
-          const nextSeq = (pos >= 0 && pos < busIndices.length - 1)
-            ? seqOf(stations[busIndices[pos + 1]])
-            : null;
-
-          const prevGapSeq = prevSeq !== null ? Math.max(0, seq - prevSeq) : null;
-          const nextGapSeq = nextSeq !== null ? Math.max(0, nextSeq - seq) : null;
-
-          const prevFallbackMin = prevSeq !== null ? estimateGapMin(prevSeq, seq) : null;
-          const nextFallbackMin = nextSeq !== null ? estimateGapMin(seq, nextSeq) : null;
-
-          const prevMin = pickMin(leadBus, ["prevGapMin", "gapPrevMin", "prevMin", "gapMin", "intervalMin"], prevFallbackMin);
-          const nextMin = pickMin(leadBus, ["nextGapMin", "gapNextMin", "nextMin", "gapMin", "intervalMin"], nextFallbackMin);
-
-          if (prevGapSeq !== null && prevMin !== null) {
-            prevBadge = `<span class="gap up">▲${prevGapSeq}정·${prevMin}분</span>`;
-          }
-          if (nextGapSeq !== null && nextMin !== null) {
-            nextBadge = `<span class="gap dn">▼${nextGapSeq}정·${nextMin}분</span>`;
-          }
-        }
-
-        const gapStackHtml = (prevBadge || nextBadge)
-          ? `<div class="gap-stack">${prevBadge}${nextBadge}</div>`
-          : "";
-
-        const busHtml = hereBuses.map((b, bIdx) => {
-          const sch = schedByBus.get(b);
-          const trailTxt = sch?.trailGap != null ? `▲${sch.trailGap}` : "▲-";
-          const leadTxt = sch?.leadGap != null ? `▼${sch.leadGap}` : "▼-";
-          const schedHtml = `<div class="sched-gap" title="시간표 기준 배차간격 (▲뒷차·▼앞차)"><span>${trailTxt}·${leadTxt}분</span></div>`;
-
-          return `
-            <div class="bus-unit">
-              ${schedHtml}
-              <div class="bus-card" title="${b.plateNo || b.vehId || ""}">
-                <span>🚌</span>
-                <div>${plateShort(b).replace(/\n/g, "<br>")}</div>
-              </div>
-              ${bIdx === 0 ? gapStackHtml : ""}
-            </div>
-          `;
-        }).join("");
-
-        return `
-          <div class="row">
-            <div class="bus-slot">${busHtml}</div>
-            <div class="axis-col"><span class="dot"></span></div>
-            <div class="station-name" title="${seq}. ${stName}">${seq}. ${stName}</div>
-            <div class="station-id">${stId}</div>
-          </div>
-        `;
-      }).join("");
-
-      const now = nowObj.toLocaleTimeString("ko-KR", { hour12: true });
-      document.getElementById("updatedAt").textContent = `실데이터 반영 (${now} · ${fleetCount}대)`;
-      document.getElementById("counts").textContent = `운행 ${buses.length}대 · ${stations.length}정류장`;
-    }
-
-    async function loadData() {
-      try {
-        const res = await fetch(`${API_URL}?_=${Date.now()}`, { cache: "no-store" });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        render(data);
-      } catch (err) {
-        document.getElementById("updatedAt").textContent = `조회 실패 (${err.message})`;
-      }
-    }
-
-    document.getElementById("btnRefresh").addEventListener("click", loadData);
-    document.querySelectorAll(".fleet-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        fleetCount = Number(btn.dataset.fleet) === 12 ? 12 : 17;
-        syncFleetButtons();
-        if (lastData) render(lastData);
-      });
-    });
-
-    (async function init() {
-      syncFleetButtons();
-      await loadExternalSeqMap();
-      await loadData();
-      setInterval(loadData, REFRESH_MS);
-    })();
-  </script>
-</body>
-</html>
+        const res = await fetch

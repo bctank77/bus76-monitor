@@ -247,7 +247,7 @@
   </div>
 
   <div class="subbar">
-    <span>GBIS 노선 222000181 · 통합 단일축 (차량 좌 · 시간표 간격 우 · ▲/▼ 실간격)</span>
+    <span>GBIS 노선 222000181 · 통합 단일축 (좌: 시간표 간격 · 우: ▲/▼ 실간격)</span>
     <span id="mapStatus">내장 seq 맵 사용</span>
   </div>
 
@@ -509,15 +509,15 @@
           const sch = inferScheduleGap(seq, nowObj);
           const trailTxt = sch?.trailGap != null ? `▲${sch.trailGap}` : "▲-";
           const leadTxt = sch?.leadGap != null ? `▼${sch.leadGap}` : "▼-";
-          const schedHtml = `<div class="sched-gap" title="시간표 기준 배차간격 (좌: 뒷차 ▲ · 우: 앞차 ▼)"><span>${trailTxt}·${leadTxt}분</span></div>`;
+          const schedHtml = `<div class="sched-gap" title="시간표 기준 배차간격 (▲뒷차·▼앞차)"><span>${trailTxt}·${leadTxt}분</span></div>`;
 
           return `
             <div class="bus-unit">
+              ${schedHtml}
               <div class="bus-card" title="${b.plateNo || b.vehId || ""}">
                 <span>🚌</span>
                 <div>${plateShort(b).replace(/\n/g, "<br>")}</div>
               </div>
-              ${schedHtml}
               ${bIdx === 0 ? gapStackHtml : ""}
             </div>
           `;

@@ -94,7 +94,7 @@
     }
     .row {
       display: grid;
-      grid-template-columns: 308px 36px minmax(0, 1fr) 104px;
+      grid-template-columns: 264px 36px minmax(0, 1fr) 104px;
       align-items: center;
       min-height: 60px;
       border-bottom: 1px solid rgba(42, 57, 77, 0.65);
@@ -118,15 +118,18 @@
       max-width: 100%;
     }
     .sched-gap {
-      display: inline-flex;
+      display: flex;
+      flex-direction: column;
       align-items: center;
-      padding: 2px 6px;
+      justify-content: center;
+      gap: 2px;
+      padding: 3px 6px;
       border-radius: 5px;
       background: var(--sch-bg);
       color: var(--sch-fg);
       font-size: 9.5px;
       font-weight: 700;
-      line-height: 1.2;
+      line-height: 1.15;
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
     }
@@ -218,13 +221,13 @@
       .subbar { font-size: 11px; padding: 7px 10px; }
       #mapStatus { display: none; }
       .row {
-        grid-template-columns: 192px 22px minmax(0, 1fr);
+        grid-template-columns: 168px 22px minmax(0, 1fr);
         min-height: 58px;
       }
       .station-id { display: none; }
       .bus-slot { padding: 5px 6px; gap: 5px; min-height: 58px; }
       .bus-unit { gap: 3px; }
-      .sched-gap { padding: 1px 4px; font-size: 8.5px; }
+      .sched-gap { padding: 2px 4px; font-size: 8.5px; }
       .bus-card { padding: 3px 5px; gap: 3px; font-size: 9.5px; }
       .gap-stack { min-width: 44px; gap: 2px; }
       .gap { font-size: 9px; padding: 1px 4px; }
@@ -254,9 +257,8 @@
   <script>
     const API_URL = "/api/bus76";
     const REFRESH_MS = 180000;
-    const MIN_PER_SEQ = 2.0; // 서버 분 값이 없을 때 정류장 1개당 추정 분
+    const MIN_PER_SEQ = 2.0;
 
-    // 회차별(열별) 출발 시각표: 각 행은 1대 차량의 1~6회차 출발시각
     const SCHEDULES = {
       17: [
         ["04:45", "07:20", "10:45", "14:08", "16:50", "19:50"],
@@ -293,27 +295,10 @@
       ]
     };
 
-    // 현장 누적 기준표: [seq, 누적 분]
     const ETA_TABLE = [
-      [1, 0],
-      [9, 10],
-      [12, 17],
-      [14, 20.5],
-      [15, 24.5],
-      [20, 30.5],
-      [24, 34.5],
-      [28, 40.5],
-      [30, 45.5],
-      [33, 51],
-      [39, 59.5],
-      [44, 69.5],
-      [47, 75],
-      [49, 80],
-      [57, 90],
-      [64, 103],
-      [65, 105],
-      [74, 116],
-      [75, 119.5]
+      [1, 0], [9, 10], [12, 17], [14, 20.5], [15, 24.5], [20, 30.5],
+      [24, 34.5], [28, 40.5], [30, 45.5], [33, 51], [39, 59.5], [44, 69.5],
+      [47, 75], [49, 80], [57, 90], [64, 103], [65, 105], [74, 116], [75, 119.5]
     ];
 
     const EMBEDDED_SEQ_MAP = {
@@ -398,7 +383,6 @@
       return Math.max(0, Math.round(Math.abs(etaAtSeq(seqB) - etaAtSeq(seqA))));
     }
 
-    // 회차(열) 내부에서만 앞/뒤 출발 간격을 구해 회차 넘김 20분+ 점프를 차단
     function inferScheduleGap(seq, now = new Date()) {
       const rows = SCHEDULES[fleetCount] || SCHEDULES[17];
       const colCount = rows[0]?.length || 0;
@@ -516,9 +500,9 @@
 
         const busHtml = hereBuses.map((b, bIdx) => {
           const sch = inferScheduleGap(seq, nowObj);
-          const trailTxt = sch?.trailGap != null ? `▲${sch.trailGap}` : "▲-";
-          const leadTxt = sch?.leadGap != null ? `▼${sch.leadGap}` : "▼-";
-          const schedHtml = `<div class="sched-gap" title="시간표 기준 배차간격 (▲뒷차·▼앞차)">${trailTxt}·${leadTxt}분</div>`;
+          const trailTxt = sch?.trailGap != null ? `▲${sch.trailGap}분` : "▲-분";
+          const leadTxt = sch?.leadGap != null ? `▼${sch.leadGap}분` : "▼-분";
+          const schedHtml = `<div class="sched-gap" title="시간표 기준 배차간격 (▲뒷차·▼앞차)"><span>${trailTxt}</span><span>${leadTxt}</span></div>`;
 
           return `
             <div class="bus-unit">

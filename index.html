@@ -259,6 +259,7 @@
     const REFRESH_MS = 180000;
     const MIN_PER_SEQ = 2.0;
 
+    // 회차별(열별) 출발 시각표: 각 행은 1대 차량의 1~6회차 출발시각
     const SCHEDULES = {
       17: [
         ["04:45", "07:20", "10:45", "14:08", "16:50", "19:50"],
@@ -295,6 +296,7 @@
       ]
     };
 
+    // 현장 누적 기준표: [seq, 누적 분]
     const ETA_TABLE = [
       [1, 0], [9, 10], [12, 17], [14, 20.5], [15, 24.5], [20, 30.5],
       [24, 34.5], [28, 40.5], [30, 45.5], [33, 51], [39, 59.5], [44, 69.5],
@@ -383,6 +385,7 @@
       return Math.max(0, Math.round(Math.abs(etaAtSeq(seqB) - etaAtSeq(seqA))));
     }
 
+    // 회차(열) 기준 매칭 + 끝단(17호차·1호차 경계) 인접 회차 열 폴백
     function inferScheduleGap(seq, now = new Date()) {
       const rows = SCHEDULES[fleetCount] || SCHEDULES[17];
       const colCount = rows[0]?.length || 0;
@@ -391,14 +394,17 @@
       const nowMin = now.getHours() * 60 + now.getMinutes();
       const estDepMin = (nowMin - etaAtSeq(seq) + 1440) % 1440;
 
+      const cols = [];
+      for (let c = 0; c < colCount; c++) {
+        cols.push(rows.map((r) => toMin(r[c])).sort((a, b) => a - b));
+      }
+
       let bestCol = 0;
       let bestRow = 0;
       let bestDiff = Infinity;
-
       for (let c = 0; c < colCount; c++) {
-        const colDeps = rows.map((r) => toMin(r[c])).sort((a, b) => a - b);
-        for (let r = 0; r < colDeps.length; r++) {
-          const diff = circularDiffMin(colDeps[r], estDepMin);
+        for (let r = 0; r < cols[c].length; r++) {
+          const diff = circularDiffMin(cols[c][r], estDepMin);
           if (diff < bestDiff) {
             bestDiff = diff;
             bestCol = c;
@@ -407,13 +413,29 @@
         }
       }
 
-      const colDeps = rows.map((r) => toMin(r[bestCol])).sort((a, b) => a - b);
-      const trailGap = bestRow < colDeps.length - 1
-        ? Math.max(0, colDeps[bestRow + 1] - colDeps[bestRow])
-        : null;
-      const leadGap = bestRow > 0
-        ? Math.max(0, colDeps[bestRow] - colDeps[bestRow - 1])
-        : null;
+      const curCol = cols[bestCol];
+      const curDep = curCol[bestRow];
+
+      let trailGap = null;
+      if (bestRow < curCol.length - 1) {
+        trailGap = Math.max(0, curCol[bestRow + 1] - curDep);
+      } else if (bestCol < colCount - 1) {
+        const nextFirst = cols[bestCol + 1][0];
+        const gap = (nextFirst - curDep + 1440) % 1440;
+        if (gap > 0 && gap <= 35) trailGap = gap;
+      }
+
+      let leadGap = null;
+      if (bestRow > 0) {
+        leadGap = Math.max(0, curDep - curCol[bestRow - 1]);
+      } else if (bestCol > 0) {
+        const prevLast = cols[bestCol - 1][cols[bestCol - 1].length - 1];
+        const gap = (curDep - prevLast + 1440) % 1440;
+        if (gap > 0 && gap <= 35) leadGap = gap;
+      }
+
+      if (trailGap == null && leadGap != null) trailGap = leadGap;
+      if (leadGap == null && trailGap != null) leadGap = trailGap;
 
       return { trailGap, leadGap };
     }

@@ -18,6 +18,8 @@
       --dn-fg: #fbbf24;
       --sch-bg: rgba(148, 163, 184, 0.14);
       --sch-fg: #cbd5e1;
+      --unit-bg: rgba(59, 130, 246, 0.22);
+      --unit-fg: #93c5fd;
     }
     *, *::before, *::after { box-sizing: border-box; }
     html, body {
@@ -94,7 +96,7 @@
     }
     .row {
       display: grid;
-      grid-template-columns: 264px 36px minmax(0, 1fr) 104px;
+      grid-template-columns: 280px 36px minmax(0, 1fr) 104px;
       align-items: center;
       min-height: 60px;
       border-bottom: 1px solid rgba(42, 57, 77, 0.65);
@@ -143,6 +145,16 @@
       border: 1px solid #475569;
       font-size: 11px;
       line-height: 1.25;
+      white-space: nowrap;
+    }
+    .unit-tag {
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: var(--unit-bg);
+      color: var(--unit-fg);
+      font-size: 10px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
     .gap-stack {
@@ -221,7 +233,7 @@
       .subbar { font-size: 11px; padding: 7px 10px; }
       #mapStatus { display: none; }
       .row {
-        grid-template-columns: 168px 22px minmax(0, 1fr);
+        grid-template-columns: 184px 22px minmax(0, 1fr);
         min-height: 58px;
       }
       .station-id { display: none; }
@@ -229,6 +241,7 @@
       .bus-unit { gap: 3px; }
       .sched-gap { padding: 2px 4px; font-size: 8.5px; }
       .bus-card { padding: 3px 5px; gap: 3px; font-size: 9.5px; }
+      .unit-tag { padding: 1px 4px; font-size: 8.5px; }
       .gap-stack { min-width: 44px; gap: 2px; }
       .gap { font-size: 9px; padding: 1px 4px; }
       .station-name { padding: 6px 8px; font-size: 12.5px; line-height: 1.3; }
@@ -385,6 +398,24 @@
       return Math.max(0, Math.round(Math.abs(etaAtSeq(seqB) - etaAtSeq(seqA))));
     }
 
+    // 앞선 차량(seq 큰 쪽)부터 1호차, 2호차... 순으로 부여 (17대/12대 전환 시 상한 표시)
+    function assignUnitNumbers(buses, maxUnits) {
+      const ordered = [...buses].sort((a, b) => {
+        const seqDiff = seqOf(b) - seqOf(a);
+        if (seqDiff !== 0) return seqDiff;
+        return String(a?.plateNo ?? a?.vehId ?? "").localeCompare(String(b?.plateNo ?? b?.vehId ?? ""), "ko");
+      });
+
+      const unitMap = new Map();
+      ordered.forEach((b, idx) => {
+        const key = String(b?.vehId ?? b?.plateNo ?? idx);
+        const unitNo = idx + 1;
+        const label = unitNo <= maxUnits ? `${unitNo}호차` : `예비·${unitNo}호차`;
+        unitMap.set(key, { unitNo, label, overflow: unitNo > maxUnits });
+      });
+      return unitMap;
+    }
+
     // 회차(열) 기준 매칭 + 끝단(17호차·1호차 경계) 인접 회차 열 폴백
     function inferScheduleGap(seq, now = new Date()) {
       const rows = SCHEDULES[fleetCount] || SCHEDULES[17];
@@ -469,13 +500,14 @@
 
       const stations = [...stList].sort((a, b) => seqOf(a) - seqOf(b));
       const buses = [...busList].sort((a, b) => seqOf(a) - seqOf(b));
+      const unitByBus = assignUnitNumbers(buses, fleetCount);
 
       const busBySeq = new Map();
-      for (const b of buses) {
+      buses.forEach((b, idx) => {
         const s = seqOf(b);
         if (!busBySeq.has(s)) busBySeq.set(s, []);
-        busBySeq.get(s).push(b);
-      }
+        busBySeq.get(s).push({ bus: b, key: String(b?.vehId ?? b?.plateNo ?? idx) });
+      });
 
       const busIndices = stations
         .map((st, idx) => (busBySeq.has(seqOf(st)) ? idx : -1))
@@ -486,12 +518,12 @@
         const seq = seqOf(st);
         const stId = st.stationId ?? "";
         const stName = resolveStationName(st);
-        const hereBuses = busBySeq.get(seq) || [];
+        const hereEntries = busBySeq.get(seq) || [];
 
         let prevBadge = "";
         let nextBadge = "";
-        if (hereBuses.length) {
-          const leadBus = hereBuses[0];
+        if (hereEntries.length) {
+          const leadBus = hereEntries[0].bus;
           const pos = busIndices.indexOf(idx);
 
           const prevSeq = pos > 0 ? seqOf(stations[busIndices[pos - 1]]) : null;
@@ -520,17 +552,21 @@
           ? `<div class="gap-stack">${prevBadge}${nextBadge}</div>`
           : "";
 
-        const busHtml = hereBuses.map((b, bIdx) => {
+        const busHtml = hereEntries.map(({ bus: b, key }, bIdx) => {
           const sch = inferScheduleGap(seq, nowObj);
           const trailTxt = sch?.trailGap != null ? `▲${sch.trailGap}분` : "▲-분";
           const leadTxt = sch?.leadGap != null ? `▼${sch.leadGap}분` : "▼-분";
           const schedHtml = `<div class="sched-gap" title="시간표 기준 배차간격 (▲뒷차·▼앞차)"><span>${trailTxt}</span><span>${leadTxt}</span></div>`;
 
+          const unitInfo = unitByBus.get(key);
+          const unitLabel = unitInfo ? unitInfo.label : "";
+          const unitStyle = unitInfo?.overflow ? ' style="background:rgba(245,158,11,0.2);color:#fbbf24;"' : "";
+
           return `
             <div class="bus-unit">
               ${schedHtml}
               <div class="bus-card" title="${b.plateNo || b.vehId || ""}">
-                <span>🚌</span>
+                <span class="unit-tag"${unitStyle}>${unitLabel}</span>
                 <div>${plateShort(b).replace(/\n/g, "<br>")}</div>
               </div>
               ${bIdx === 0 ? gapStackHtml : ""}

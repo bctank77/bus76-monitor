@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>76번 버스 실시간 배차간격 모니터 (실데이터)</title>
+  <style>
+    :root {
+      --bg: #0f141b;
+      --panel: #171f2a;
+      --line: #2a394d;
+      --axis: #3b82f6;
+      --text: #e6edf3;
+      --muted: #94a3b8;
+      --up-bg: rgba(16, 185, 129, 0.18);
+      --up-fg: #34d399;
+      --dn-bg: rgba(245, 158, 11, 0.18);
+      --dn-fg: #fbbf24;
+      --sch-bg: rgba(148, 163, 184, 0.14);
+      --sch-fg: #cbd5e1;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Malgun Gothic", system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding: 12px 14px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+    }
+    .badge {
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #1d4ed8;
+      color: #fff;
+    }
+    .title { font-size: 18px; font-weight: 700; }
+    .meta { font-size: 12px; color: var(--muted); }
+    .spacer { flex: 1; }
+    button {
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+      background: #223042;
+      color: var(--text);
+      cursor: pointer;
+      font-size: 12px;
+    }
+    button:hover { background: #2c3f57; }
+    button.active {
+      background: #1d4ed8;
+      border-color: #3b82f6;
+      color: #fff;
+      font-weight: 700;
+    }
+    .tabbar, .tabs, #tabBar { display: none !important; }
+    .subbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(23, 31, 42, 0.7);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+    .subbar > span:first-child {
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .board {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 264px 36px minmax(0, 1fr) 104px;
+      align-items: center;
+      min-height: 60px;
+      border-bottom: 1px solid rgba(42, 57, 77, 0.65);
+      min-width: 0;
+    }
+    .row:last-child { border-bottom: none; }
+    .bus-slot {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 10px;
+      min-height: 60px;
+      min-width: 0;
+    }
+    .bus-unit {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      max-width: 100%;
+    }
+    .sched-gap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 3px 6px;
+      border-radius: 5px;
+      background: var(--sch-bg);
+      color: var(--sch-fg);
+      font-size: 9.5px;
+      font-weight: 700;
+      line-height: 1.15;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .bus-card {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      background: #0f172a;
+      border: 1px solid #475569;
+      font-size: 11px;
+      line-height: 1.25;
+      white-space: nowrap;
+    }
+    .gap-stack {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 3px;
+      min-width: 52px;
+    }
+    .gap {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      white-space: nowrap;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .gap.up { background: var(--up-bg); color: var(--up-fg); }
+    .gap.dn { background: var(--dn-bg); color: var(--dn-fg); }
+    .axis-col {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      align-self: stretch;
+    }
+    .axis-col::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: var(--axis);
+    }
+    .dot {
+      position: relative;
+      z-index: 1;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--bg);
+      border: 2px solid var(--axis);
+    }
+    .station-name {
+      padding: 8px 12px;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.35;
+      min-width: 0;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+      writing-mode: horizontal-tb;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .station-id {
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--muted);
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    @media (max-width: 720px) {
+      html, body { padding: 8px; }
+      .topbar { padding: 10px; gap: 6px; }
+      .title { font-size: 15px; width: 100%; }
+      .spacer { display: none; }
+      .subbar { font-size: 11px; padding: 7px 10px; }
+      #mapStatus { display: none; }
+      .row {
+        grid-template-columns: 168px 22px minmax(0, 1fr);
+        min-height: 58px;
+      }
+      .station-id { display: none; }
+      .bus-slot { padding: 5px 6px; gap: 5px; min-height: 58px; }
+      .bus-unit { gap: 3px; }
+      .sched-gap { padding: 2px 4px; font-size: 8.5px; }
+      .bus-card { padding: 3px 5px; gap: 3px; font-size: 9.5px; }
+      .gap-stack { min-width: 44px; gap: 2px; }
+      .gap { font-size: 9px; padding: 1px 4px; }
+      .station-name { padding: 6px 8px; font-size: 12.5px; line-height: 1.3; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <span class="badge">일반</span>
+    <span class="title">76번 버스 실시간 배차간격 모니터 (실데이터)</span>
+    <span class="meta" id="updatedAt">대기 중...</span>
+    <span class="spacer"></span>
+    <span class="meta" id="counts"></span>
+    <button type="button" class="fleet-btn" data-fleet="17">17대(평일)</button>
+    <button type="button" class="fleet-btn" data-fleet="12">12대(주말·공휴)</button>
+    <button type="button" id="btnRefresh">즉시 조회</button>
+  </div>
+
+  <div class="subbar">
+    <span>GBIS 노선 222000181 · 통합 단일축 (좌: 시간표 간격 · 우: ▲/▼ 실간격)</span>
+    <span id="mapStatus">내장 seq 맵 사용</span>
+  </div>
+
+  <div class="board" id="board"></div>
+
+  <script>
+    const API_URL = "/api/bus76";
+    const REFRESH_MS = 180000;
+    const MIN_PER_SEQ = 2.0;
+
+    // 회차별(열별) 출발 시각표: 각 행은 1대 차량의 1~6회차 출발시각
+    const SCHEDULES = {
+      17: [
+        ["04:45", "07:20", "10:45", "14:08", "16:50", "19:50"],
+        ["05:00", "07:30", "11:00", "14:15", "17:00", "20:00"],
+        ["05:10", "07:43", "11:15", "14:23", "17:10", "20:10"],
+        ["05:20", "07:55", "11:30", "14:30", "17:20", "20:20"],
+        ["05:30", "08:10", "11:45", "14:40", "17:28", "20:30"],
+        ["05:40", "08:25", "12:00", "14:50", "17:36", "20:40"],
+        ["05:50", "08:40", "12:15", "15:00", "17:45", "20:50"],
+        ["06:00", "08:55", "12:30", "15:10", "17:54", "21:00"],
+        ["06:08", "09:10", "12:40", "15:20", "18:05", "21:10"],
+        ["06:15", "09:20", "12:50", "15:30", "18:17", "21:20"],
+        ["06:23", "09:30", "13:00", "15:40", "18:26", "21:30"],
+        ["06:30", "09:40", "13:10", "15:50", "18:39", "21:40"],
+        ["06:38", "09:50", "13:20", "16:00", "18:52", "21:50"],
+        ["06:45", "10:00", "13:30", "16:10", "19:02", "22:00"],
+        ["06:53", "10:10", "13:40", "16:20", "19:14", "22:10"],
+        ["07:00", "10:20", "13:50", "16:30", "19:26", "22:25"],
+        ["07:10", "10:30", "14:00", "16:40", "19:39", "22:40"]
+      ],
+      12: [
+        ["04:45", "07:15", "11:00", "14:15", "17:15", "20:15"],
+        ["05:00", "07:30", "11:20", "14:30", "17:30", "20:30"],
+        ["05:15", "07:45", "11:40", "14:45", "17:45", "20:45"],
+        ["05:30", "08:00", "12:00", "15:00", "18:00", "21:00"],
+        ["05:45", "08:20", "12:15", "15:15", "18:15", "21:15"],
+        ["06:00", "08:40", "12:30", "15:30", "18:30", "21:30"],
+        ["06:10", "09:00", "12:45", "15:45", "18:45", "21:45"],
+        ["06:20", "09:20", "13:00", "16:00", "19:00", "22:00"],
+        ["06:30", "09:40", "13:15", "16:15", "19:15", "22:10"],
+        ["06:40", "10:00", "13:30", "16:30", "19:30", "22:20"],
+        ["06:50", "10:20", "13:45", "16:45", "19:45", "22:30"],
+        ["07:00", "10:40", "14:00", "17:00", "20:00", "22:40"]
+      ]
+    };
+
+    // 현장 누적 기준표: [seq, 누적 분]
+    const ETA_TABLE = [
+      [1, 0], [9, 10], [12, 17], [14, 20.5], [15, 24.5], [20, 30.5],
+      [24, 34.5], [28, 40.5], [30, 45.5], [33, 51], [39, 59.5], [44, 69.5],
+      [47, 75], [49, 80], [57, 90], [64, 103], [65, 105], [74, 116], [75, 119.5]
+    ];
+
+    const EMBEDDED_SEQ_MAP = {
+      "1": "수택고등학교정문", "2": "구리수택차고지맞은편", "3": "토평교(미정차)", "4": "금강펜테리움2차.근린공원",
+      "5": "금강펜테리움1차", "6": "신안인스빌2차", "7": "남양주체육문화센터.에일린의뜰", "8": "이패야구장.센트럴",
+      "9": "남양주제2청사.남양주남부경찰서", "10": "남양주남부경찰서.남양주제2청사", "11": "다산2동주민센터.양정초.한", "12": "도농역.동화중고교.다산플루",
+      "13": "플루리움1단지.이마트다산점", "14": "부영7단지.도농초.플루리움2단지", "15": "행정복지센터.남양주시복지재단", "16": "다산e편한세상더퍼스트.현대프리",
+      "17": "자연앤e편한세상3차", "18": "자연앤e편한세상3차정문", "19": "힐스테이트정문.e편한세상.다산유", "20": "힐스테이트.e편한세상",
+      "21": "다산아이파크.롯데캐슬", "22": "다산반도유보라.롯데캐슬", "23": "다산자이폴라리스.다산자이", "24": "모두랑근린공원.다산진건데시앙",
+      "25": "다산하늘초.한양수자인1차후문", "26": "한양수자인1차입구", "27": "유승한내들골든뷰.다산메트로3단지", "28": "한양수자인2차",
+      "29": "아름마을(미정차)", "30": "국군구리병원", "31": "신내IC(미정차)", "32": "묵동IC교차로(미정차)",
+      "33": "화랑대역2번출구", "34": "경춘선숲길.토끼굴앞", "35": "서울생활사박물관.농협앞", "36": "태릉입구역1번출구",
+      "37": "월릉교앞.한진한화그랑빌아파트", "38": "석계역2번출구", "39": "석계역1번출구A", "40": "석계역4번출구",
+      "41": "태릉입구역8번출구", "42": "태릉입구역7번출구.서울생활사박", "43": "주유소앞다운복지관", "44": "화랑대역1번출구",
+      "45": "묵동IC교차로(미정차)", "46": "신내IC(미정차)", "47": "국군구리병원", "48": "아름마을(미정차)",
+      "49": "한양수자인2차", "50": "다산메트로3단지.유승한내들골든뷰", "51": "한양수자인1차입구", "52": "다산진건데시앙.경기행복주택",
+      "53": "다산진건데시앙", "54": "다산자이.다산자이폴라리스", "55": "다산롯데캐슬.반도유보라", "56": "다산롯데캐슬.아이파크",
+      "57": "e편한세상.힐스테이트", "58": "e편한세상.힐스테이트정문.다산유", "59": "e편한세상다산정문", "60": "e편한세상자이",
+      "61": "현대프리미엄아울렛.다산e편한세", "62": "행정복지센터.남양주시복지재단", "63": "부영7단지.도농초등하교", "64": "이마트다산점.부영프라자",
+      "65": "도농역.동화중고교.다산플루", "66": "다산2동주민센터.양정초.한", "67": "남양주남부경찰서.남양주제2청사", "68": "남양주제2청사.남양주남부경찰서",
+      "69": "센트럴.한화아파트", "70": "남양주체육문화센터.에일린의뜰", "71": "신안인스빌2차", "72": "금강펜테리움1차",
+      "73": "금강펜테리움2차.반도유보라.신안", "74": "수석토성입구", "75": "구리수택차고지"
+    };
+
+    let seqMap = { ...EMBEDDED_SEQ_MAP };
+    let lastData = null;
+
+    function defaultFleetCount(now = new Date()) {
+      const d = now.getDay();
+      return (d === 0 || d === 6) ? 12 : 17;
+    }
+    let fleetCount = defaultFleetCount();
+
+    function syncFleetButtons() {
+      document.querySelectorAll(".fleet-btn").forEach((btn) => {
+        btn.classList.toggle("active", Number(btn.dataset.fleet) === fleetCount);
+      });
+    }
+
+    function toMin(hhmm) {
+      const [h, m] = hhmm.split(":").map(Number);
+      return h * 60 + m;
+    }
+
+    function circularDiffMin(a, b) {
+      const raw = Math.abs(a - b) % 1440;
+      return Math.min(raw, 1440 - raw);
+    }
+
+    function seqOf(item) {
+      const n = Number(item?.stationSeq ?? item?.seq ?? 0);
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    function plateShort(b) {
+      const raw = String(b?.plateNo || b?.vehId || "").replace(/^경기\s*/, "").trim();
+      const m = raw.match(/^([가-힣0-9]+)\s*(\d{4})$/);
+      if (m) return `경기\n${m[1]}\n${m[2]}`;
+      return raw || "차량";
+    }
+
+    function resolveStationName(st) {
+      const seqKey = String(st?.stationSeq ?? st?.seq ?? "").trim();
+      if (seqKey && seqMap[seqKey]) return seqMap[seqKey];
+      return st?.stationName || `정류장 ${seqKey || "?"}`;
+    }
+
+    function etaAtSeq(seq) {
+      if (seq <= ETA_TABLE[0][0]) return ETA_TABLE[0][1];
+      for (let i = 1; i < ETA_TABLE.length; i++) {
+        const [s0, t0] = ETA_TABLE[i - 1];
+        const [s1, t1] = ETA_TABLE[i];
+        if (seq <= s1) {
+          return t0 + ((seq - s0) / Math.max(1, s1 - s0)) * (t1 - t0);
+        }
+      }
+      const [lastS, lastT] = ETA_TABLE[ETA_TABLE.length - 1];
+      return lastT + (seq - lastS) * MIN_PER_SEQ;
+    }
+
+    function estimateGapMin(seqA, seqB) {
+      return Math.max(0, Math.round(Math.abs(etaAtSeq(seqB) - etaAtSeq(seqA))));
+    }
+
+    // 회차(열) 기준 매칭 + 끝단(17호차·1호차 경계) 인접 회차 열 폴백
+    function inferScheduleGap(seq, now = new Date()) {
+      const rows = SCHEDULES[fleetCount] || SCHEDULES[17];
+      const colCount = rows[0]?.length || 0;
+      if (!rows.length || !colCount) return null;
+
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+      const estDepMin = (nowMin - etaAtSeq(seq) + 1440) % 1440;
+
+      const cols = [];
+      for (let c = 0; c < colCount; c++) {
+        cols.push(rows.map((r) => toMin(r[c])).sort((a, b) => a - b));
+      }
+
+      let bestCol = 0;
+      let bestRow = 0;
+      let bestDiff = Infinity;
+      for (let c = 0; c < colCount; c++) {
+        for (let r = 0; r < cols[c].length; r++) {
+          const diff = circularDiffMin(cols[c][r], estDepMin);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            bestCol = c;
+            bestRow = r;
+          }
+        }
+      }
+
+      const curCol = cols[bestCol];
+      const curDep = curCol[bestRow];
+
+      let trailGap = null;
+      if (bestRow < curCol.length - 1) {
+        trailGap = Math.max(0, curCol[bestRow + 1] - curDep);
+      } else if (bestCol < colCount - 1) {
+        const nextFirst = cols[bestCol + 1][0];
+        const gap = (nextFirst - curDep + 1440) % 1440;
+        if (gap > 0 && gap <= 35) trailGap = gap;
+      }
+
+      let leadGap = null;
+      if (bestRow > 0) {
+        leadGap = Math.max(0, curDep - curCol[bestRow - 1]);
+      } else if (bestCol > 0) {
+        const prevLast = cols[bestCol - 1][cols[bestCol - 1].length - 1];
+        const gap = (curDep - prevLast + 1440) % 1440;
+        if (gap > 0 && gap <= 35) leadGap = gap;
+      }
+
+      if (trailGap == null && leadGap != null) trailGap = leadGap;
+      if (leadGap == null && trailGap != null) leadGap = trailGap;
+
+      return { trailGap, leadGap };
+    }
+
+    function pickMin(bus, keys, fallbackMin) {
+      for (const k of keys) {
+        const v = Number(bus?.[k]);
+        if (Number.isFinite(v) && v >= 0) return Math.round(v);
+      }
+      if (typeof fallbackMin === "number" && fallbackMin >= 0) return fallbackMin;
+      return null;
+    }
+
+    async function loadExternalSeqMap() {
+      try {
+        const res = await fetch(`./stations_76_seq_map.json?_=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const ext = await res.json();
+        if (ext && typeof ext === "object") {
+          seqMap = { ...EMBEDDED_SEQ_MAP, ...ext };
+          document.getElementById("mapStatus").textContent = "외부 seq 맵 병합됨";
+        }
+      } catch (_) {}
+    }
+
+    function render(data) {
+      lastData = data;
+      const nowObj = new Date();
+      const stList = (data?.stations?.all?.length ? data.stations.all : data?.stations?.up) || [];
+      const busList = (data?.buses?.all?.length ? data.buses.all : data?.buses?.up) || [];
+
+      const stations = [...stList].sort((a, b) => seqOf(a) - seqOf(b));
+      const buses = [...busList].sort((a, b) => seqOf(a) - seqOf(b));
+
+      const busBySeq = new Map();
+      for (const b of buses) {
+        const s = seqOf(b);
+        if (!busBySeq.has(s)) busBySeq.set(s, []);
+        busBySeq.get(s).push(b);
+      }
+
+      const busIndices = stations
+        .map((st, idx) => (busBySeq.has(seqOf(st)) ? idx : -1))
+        .filter((i) => i >= 0);
+
+      const board = document.getElementById("board");
+      board.innerHTML = stations.map((st, idx) => {
+        const seq = seqOf(st);
+        const stId = st.stationId ?? "";
+        const stName = resolveStationName(st);
+        const hereBuses = busBySeq.get(seq) || [];
+
+        let prevBadge = "";
+        let nextBadge = "";
+        if (hereBuses.length) {
+          const leadBus = hereBuses[0];
+          const pos = busIndices.indexOf(idx);
+
+          const prevSeq = pos > 0 ? seqOf(stations[busIndices[pos - 1]]) : null;
+          const nextSeq = (pos >= 0 && pos < busIndices.length - 1)
+            ? seqOf(stations[busIndices[pos + 1]])
+            : null;
+
+          const prevGapSeq = prevSeq !== null ? Math.max(0, seq - prevSeq) : null;
+          const nextGapSeq = nextSeq !== null ? Math.max(0, nextSeq - seq) : null;
+
+          const prevFallbackMin = prevSeq !== null ? estimateGapMin(prevSeq, seq) : null;
+          const nextFallbackMin = nextSeq !== null ? estimateGapMin(seq, nextSeq) : null;
+
+          const prevMin = pickMin(leadBus, ["prevGapMin", "gapPrevMin", "prevMin", "gapMin", "intervalMin"], prevFallbackMin);
+          const nextMin = pickMin(leadBus, ["nextGapMin", "gapNextMin", "nextMin", "gapMin", "intervalMin"], nextFallbackMin);
+
+          if (prevGapSeq !== null && prevMin !== null) {
+            prevBadge = `<span class="gap up">▲${prevGapSeq}정·${prevMin}분</span>`;
+          }
+          if (nextGapSeq !== null && nextMin !== null) {
+            nextBadge = `<span class="gap dn">▼${nextGapSeq}정·${nextMin}분</span>`;
+          }
+        }
+
+        const gapStackHtml = (prevBadge || nextBadge)
+          ? `<div class="gap-stack">${prevBadge}${nextBadge}</div>`
+          : "";
+
+        const busHtml = hereBuses.map((b, bIdx) => {
+          const sch = inferScheduleGap(seq, nowObj);
+          const trailTxt = sch?.trailGap != null ? `▲${sch.trailGap}분` : "▲-분";
+          const leadTxt = sch?.leadGap != null ? `▼${sch.leadGap}분` : "▼-분";
+          const schedHtml = `<div class="sched-gap" title="시간표 기준 배차간격 (▲뒷차·▼앞차)"><span>${trailTxt}</span><span>${leadTxt}</span></div>`;
+
+          return `
+            <div class="bus-unit">
+              ${schedHtml}
+              <div class="bus-card" title="${b.plateNo || b.vehId || ""}">
+                <span>🚌</span>
+                <div>${plateShort(b).replace(/\n/g, "<br>")}</div>
+              </div>
+              ${bIdx === 0 ? gapStackHtml : ""}
+            </div>
+          `;
+        }).join("");
+
+        return `
+          <div class="row">
+            <div class="bus-slot">${busHtml}</div>
+            <div class="axis-col"><span class="dot"></span></div>
+            <div class="station-name" title="${seq}. ${stName}">${seq}. ${stName}</div>
+            <div class="station-id">${stId}</div>
+          </div>
+        `;
+      }).join("");
+
+      const now = nowObj.toLocaleTimeString("ko-KR", { hour12: true });
+      document.getElementById("updatedAt").textContent = `실데이터 반영 (${now} · ${fleetCount}대)`;
+      document.getElementById("counts").textContent = `운행 ${buses.length}대 · ${stations.length}정류장`;
+    }
+
+    async function loadData() {
+      try {
+        const res = await fetch(`${API_URL}?_=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        render(data);
+      } catch (err) {
+        document.getElementById("updatedAt").textContent = `조회 실패 (${err.message})`;
+      }
+    }
+
+    document.getElementById("btnRefresh").addEventListener("click", loadData);
+    document.querySelectorAll(".fleet-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        fleetCount = Number(btn.dataset.fleet) === 12 ? 12 : 17;
+        syncFleetButtons();
+        if (lastData) render(lastData);
+      });
+    });
+
+    (async function init() {
+      syncFleetButtons();
+      await loadExternalSeqMap();
+      await loadData();
+      setInterval(loadData, REFRESH_MS);
+    })();
+  </script>
+</body>
+</html>

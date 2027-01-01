@@ -418,66 +418,44 @@
       return Math.max(0, Math.round(Math.abs(etaAtSeq(seqB) - etaAtSeq(seqA))));
     }
 
+    // 대열(seq 오름차순) 기준 앵커링 + 순환 연속 호차 배정
     function buildScheduleAssignments(buses, now = new Date()) {
       const rows = SCHEDULES[fleetCount] || SCHEDULES[17];
       const rowCount = rows.length;
       const colCount = rows[0]?.length || 0;
       const nowMin = now.getHours() * 60 + now.getMinutes();
 
-      const candidates = buses.map((b, idx) => {
-        const key = String(b?.vehId ?? b?.plateNo ?? idx);
-        const seq = seqOf(b);
-        const estDepMin = (nowMin - etaAtSeq(seq) + 1440) % 1440;
+      const ordered = buses
+        .map((b, idx) => ({
+          key: String(b?.vehId ?? b?.plateNo ?? idx),
+          bus: b,
+          seq: seqOf(b)
+        }))
+        .sort((a, b) => a.seq - b.seq);
 
-        let bestRow = 0;
-        let bestCol = 0;
-        let bestDiff = Infinity;
-        for (let r = 0; r < rowCount; r++) {
-          for (let c = 0; c < colCount; c++) {
-            const diff = circularDiffMin(toMin(rows[r][c]), estDepMin);
-            if (diff < bestDiff) {
-              bestDiff = diff;
-              bestRow = r;
-              bestCol = c;
-            }
-          }
-        }
-        return { key, bus: b, seq, bestRow, bestCol, bestDiff };
-      });
-
-      const usedRows = new Set();
-      const sortedByFit = [...candidates].sort((a, b) => a.bestDiff - b.bestDiff);
       const assignedByKey = new Map();
+      if (!ordered.length || !rowCount || !colCount) return assignedByKey;
 
-      for (const item of sortedByFit) {
-        let chosenRow = item.bestRow;
-        if (usedRows.has(chosenRow)) {
-          const wrapOrder = [
-            (item.bestRow - 1 + rowCount) % rowCount,
-            (item.bestRow + 1) % rowCount,
-            rowCount - 1,
-            0
-          ];
-          let altRow = wrapOrder.find((r) => !usedRows.has(r)) ?? -1;
-
-          if (altRow < 0) {
-            let altDist = Infinity;
-            for (let r = 0; r < rowCount; r++) {
-              if (usedRows.has(r)) continue;
-              const d = Math.abs(r - item.bestRow);
-              if (d < altDist) {
-                altDist = d;
-                altRow = r;
-              }
-            }
+      const head = ordered[0];
+      const headEstDep = (nowMin - etaAtSeq(head.seq) + 1440) % 1440;
+      let anchorRow = 0;
+      let bestDiff = Infinity;
+      for (let r = 0; r < rowCount; r++) {
+        for (let c = 0; c < colCount; c++) {
+          const d = circularDiffMin(toMin(rows[r][c]), headEstDep);
+          if (d < bestDiff) {
+            bestDiff = d;
+            anchorRow = r;
           }
-          if (altRow >= 0) chosenRow = altRow;
         }
-        usedRows.add(chosenRow);
+      }
 
-        let chosenCol = item.bestCol;
-        let colDiff = Infinity;
+      ordered.forEach((item, idx) => {
+        const chosenRow = (anchorRow - idx + rowCount * 4) % rowCount;
         const estDepMin = (nowMin - etaAtSeq(item.seq) + 1440) % 1440;
+
+        let chosenCol = 0;
+        let colDiff = Infinity;
         for (let c = 0; c < colCount; c++) {
           const d = circularDiffMin(toMin(rows[chosenRow][c]), estDepMin);
           if (d < colDiff) {
@@ -487,24 +465,13 @@
         }
 
         const curDep = toMin(rows[chosenRow][chosenCol]);
-        let trailGap = null;
-        if (chosenRow < rowCount - 1) {
-          trailGap = Math.max(0, toMin(rows[chosenRow + 1][chosenCol]) - curDep);
-        } else if (chosenCol < colCount - 1) {
-          const gap = (toMin(rows[0][chosenCol + 1]) - curDep + 1440) % 1440;
-          if (gap > 0 && gap <= 35) trailGap = gap;
-        }
+        const nextRow = (chosenRow + 1) % rowCount;
+        const prevRow = (chosenRow - 1 + rowCount) % rowCount;
 
-        let leadGap = null;
-        if (chosenRow > 0) {
-          leadGap = Math.max(0, curDep - toMin(rows[chosenRow - 1][chosenCol]));
-        } else if (chosenCol > 0) {
-          const gap = (curDep - toMin(rows[rowCount - 1][chosenCol - 1]) + 1440) % 1440;
-          if (gap > 0 && gap <= 35) leadGap = gap;
-        }
-
-        if (trailGap == null && leadGap != null) trailGap = leadGap;
-        if (leadGap == null && trailGap != null) leadGap = trailGap;
+        let trailGap = Math.abs(toMin(rows[nextRow][chosenCol]) - curDep);
+        let leadGap = Math.abs(curDep - toMin(rows[prevRow][chosenCol]));
+        if (trailGap === 0 || trailGap > 35) trailGap = leadGap;
+        if (leadGap === 0 || leadGap > 35) leadGap = trailGap;
 
         assignedByKey.set(item.key, {
           unitNo: chosenRow + 1,
@@ -512,7 +479,7 @@
           trailGap,
           leadGap
         });
-      }
+      });
 
       return assignedByKey;
     }

@@ -452,14 +452,23 @@
       for (const item of sortedByFit) {
         let chosenRow = item.bestRow;
         if (usedRows.has(chosenRow)) {
-          let altRow = -1;
-          let altDist = Infinity;
-          for (let r = 0; r < rowCount; r++) {
-            if (usedRows.has(r)) continue;
-            const d = Math.abs(r - item.bestRow);
-            if (d < altDist) {
-              altDist = d;
-              altRow = r;
+          const wrapOrder = [
+            (item.bestRow - 1 + rowCount) % rowCount,
+            (item.bestRow + 1) % rowCount,
+            rowCount - 1,
+            0
+          ];
+          let altRow = wrapOrder.find((r) => !usedRows.has(r)) ?? -1;
+
+          if (altRow < 0) {
+            let altDist = Infinity;
+            for (let r = 0; r < rowCount; r++) {
+              if (usedRows.has(r)) continue;
+              const d = Math.abs(r - item.bestRow);
+              if (d < altDist) {
+                altDist = d;
+                altRow = r;
+              }
             }
           }
           if (altRow >= 0) chosenRow = altRow;
